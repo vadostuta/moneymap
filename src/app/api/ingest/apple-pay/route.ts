@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { hashToken } from '@/lib/services/ingest/tokens'
 import { parseMoney } from '@/lib/services/ingest/parse-money'
-import { createFxService } from '@/lib/services/fx'
+import { createFxService } from '@/lib/services/fx/rates'
 import { CurrencyType } from '@/lib/types/wallet'
 
 // Called by the iOS Shortcuts "Transaction" automation on every Apple Pay
