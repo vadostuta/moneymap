@@ -1,4 +1,5 @@
 import { format } from 'date-fns'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase/client'
 import { CurrencyType } from '@/lib/types/wallet'
 import { ResolvedRate } from './types'
@@ -16,12 +17,13 @@ interface StoredRate {
 
 // Latest publication on or before `date`
 async function latest (
+  client: SupabaseClient,
   source: string,
   base: string,
   quote: string,
   date: string
 ): Promise<StoredRate | null> {
-  const { data, error } = await supabase
+  const { data, error } = await client
     .from('fx_rates')
     .select('rate, rate_date')
     .eq('source', source)
@@ -38,9 +40,14 @@ async function latest (
 
 const older = (a: string, b: string) => (a < b ? a : b)
 
-async function uahRate (from: CurrencyType, to: CurrencyType, date: string) {
+async function uahRate (
+  client: SupabaseClient,
+  from: CurrencyType,
+  to: CurrencyType,
+  date: string
+) {
   const foreign = from === 'UAH' ? to : from
-  const row = await latest('nbu', foreign, 'UAH', date)
+  const row = await latest(client, 'nbu', foreign, 'UAH', date)
   if (!row) return null
   return {
     rate: from === 'UAH' ? 1 / row.rate : row.rate,
@@ -49,12 +56,17 @@ async function uahRate (from: CurrencyType, to: CurrencyType, date: string) {
   }
 }
 
-async function ecbRate (from: CurrencyType, to: CurrencyType, date: string) {
+async function ecbRate (
+  client: SupabaseClient,
+  from: CurrencyType,
+  to: CurrencyType,
+  date: string
+) {
   // EUR per 1 unit is 1; X per 1 EUR comes from the table
   const perEur = async (currency: CurrencyType) =>
     currency === 'EUR'
       ? { rate: 1, date }
-      : latest('ecb', 'EUR', currency, date)
+      : latest(client, 'ecb', 'EUR', currency, date)
 
   const [fromRow, toRow] = await Promise.all([perEur(from), perEur(to)])
   if (!fromRow || !toRow) return null
@@ -66,7 +78,9 @@ async function ecbRate (from: CurrencyType, to: CurrencyType, date: string) {
   }
 }
 
-export const fxService = {
+// The server passes its own client (e.g. /api/ingest/apple-pay); pages use
+// fxService below
+export const createFxService = (client: SupabaseClient) => ({
   // display-currency units per 1 `from`, or null when nothing is stored
   async getRate (
     date: Date,
@@ -76,7 +90,9 @@ export const fxService = {
     const day = format(date, 'yyyy-MM-dd')
     if (from === to) return { rate: 1, date: day, source: 'same' }
     return from === 'UAH' || to === 'UAH'
-      ? uahRate(from, to, day)
-      : ecbRate(from, to, day)
+      ? uahRate(client, from, to, day)
+      : ecbRate(client, from, to, day)
   }
-}
+})
+
+export const fxService = createFxService(supabase)
