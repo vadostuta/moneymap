@@ -1,6 +1,11 @@
 export type TransactionType = 'expense' | 'income' | 'transfer'
 
-export type TransactionSource = 'manual' | 'monobank' | 'xlsx_import'
+export type TransactionSource =
+  | 'manual'
+  | 'monobank'
+  | 'xlsx_import'
+  | 'apple_pay'
+  | 'erste_pdf'
 
 export type TransactionCategory = string
 
@@ -32,6 +37,12 @@ export interface Transaction {
   is_hidden?: boolean
   is_deleted?: boolean
   source?: TransactionSource
+  // Set by bank statement imports; see plans/apple-pay-capture.md
+  external_id?: string | null
+  // null on an Apple Pay row = not yet confirmed by a statement
+  reconciled_at?: string | null
+  original_amount?: number | null
+  original_currency?: string | null
 }
 
 export type CreateTransactionDTO = Omit<

@@ -2,6 +2,7 @@
 
 import { IntegrationsSection } from '@/components/settings/IntegrationsSection'
 import { MonobankIntegration } from '@/components/settings/MonobankIntegration'
+import { ApplePayIntegration } from '@/components/settings/ApplePayIntegration'
 import { useState, useCallback } from 'react'
 import { Toaster } from 'react-hot-toast'
 
@@ -39,6 +40,8 @@ export default function SettingsPage () {
             <MonobankIntegration onSuccess={handleIntegrationAdded} />
           )
         )}
+
+        <ApplePayIntegration />
       </div>
       <Toaster />
     </div>

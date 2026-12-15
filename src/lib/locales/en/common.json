@@ -185,7 +185,28 @@
       "selectWalletForSync": "Select wallet for synchronization",
       "chooseWalletForSync": "Choose a wallet for auto-synchronization",
       "createWalletFirst": "To enable Monobank synchronization, you need to create a wallet first",
-      "connecting": "Connecting..."
+      "connecting": "Connecting...",
+      "applePay": {
+        "title": "Apple Pay (iPhone Shortcut)",
+        "description": "Adds every Apple Pay payment to MoneyMap the moment you pay, for any bank. Each one stays pending until a statement import confirms it, so nothing is counted twice.",
+        "deviceName": "Device name",
+        "create": "Create token",
+        "createError": "Failed to create token",
+        "loadError": "Failed to load tokens",
+        "revoke": "Revoke",
+        "revokeError": "Failed to revoke token",
+        "lastUsed": "last used {{date}}",
+        "neverUsed": "not used yet",
+        "copied": "Copied",
+        "copyOnce": "Copy this now, it won't be shown again:",
+        "step1": "On your iPhone open Shortcuts → Automation → + → Transaction.",
+        "step2": "Pick your cards, choose \"Run Immediately\", then \"New Blank Automation\".",
+        "step3": "Add \"Get Contents of URL\" with this URL, method POST:",
+        "step4": "Headers: add Authorization with the value copied above.",
+        "step5": "Request Body JSON: amount = Shortcut Input › Amount, merchant = Shortcut Input › Merchant, card = Shortcut Input › Card.",
+        "step6": "Optional: add \"Show Notification\" with the \"message\" value of the result.",
+        "done": "Done"
+      }
     }
   },
   "auth": {
@@ -1009,5 +1030,20 @@
       "walletNote": "Click a category to see its transactions. Categories follow the wallet selected in the sidebar.",
       "empty": "No expenses this month yet."
     }
+  },
+  "statementImport": {
+    "tabXlsx": "Privat24 (XLSX)",
+    "tabErste": "Erste Bank Polska (PDF)",
+    "description": "Download \"Historia transakcji\" as PDF from the Erste app and upload it here. Payments already in MoneyMap are skipped, and Apple Pay payments are confirmed instead of added twice.",
+    "selectFile": "Statement PDF",
+    "chooseFile": "Choose a PDF…",
+    "invalidFile": "This doesn't look like an Erste Bank Polska statement PDF (max 10 MB).",
+    "noRows": "No transactions found in this PDF.",
+    "currencyMismatch": "The statement is in {{statement}} but the wallet is in {{wallet}}. Pick a {{statement}} wallet.",
+    "summary": "{{new}} new · {{applePay}} confirm Apple Pay · {{imported}} already imported",
+    "applePay": "Apple Pay",
+    "imported": "Imported",
+    "success": "Added {{inserted}}, confirmed {{confirmed}} Apple Pay payments",
+    "importError": "Import failed. Nothing was added twice; you can try again."
   }
 }
