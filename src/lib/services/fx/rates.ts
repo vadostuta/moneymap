@@ -78,9 +78,9 @@ async function ecbRate (
 // Takes the client so server code can use it without importing the browser
 // client (which throws at import time when Supabase env vars are missing,
 // e.g. in Preview builds). Pages use fxService from ./index.
-export const createFxService = (client: SupabaseClient) => ({
+export const createFxService = (client: SupabaseClient) => {
   // display-currency units per 1 `from`, or null when nothing is stored
-  async getRate (
+  async function getRate (
     date: Date,
     from: CurrencyType,
     to: CurrencyType
@@ -91,4 +91,19 @@ export const createFxService = (client: SupabaseClient) => ({
       ? uahRate(client, from, to, day)
       : ecbRate(client, from, to, day)
   }
-})
+
+  // `to` units per 1 of each currency, null where nothing is stored
+  async function ratesTo (
+    date: Date,
+    currencies: Iterable<string>,
+    to: CurrencyType
+  ): Promise<Map<string, number | null>> {
+    const unique = [...new Set(currencies)]
+    const rates = await Promise.all(
+      unique.map(from => getRate(date, from as CurrencyType, to))
+    )
+    return new Map(unique.map((from, i) => [from, rates[i]?.rate ?? null]))
+  }
+
+  return { getRate, ratesTo }
+}

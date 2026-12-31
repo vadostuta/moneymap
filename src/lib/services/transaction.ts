@@ -4,7 +4,89 @@ import {
   CreateTransactionDTO,
   TransactionType
 } from '@/lib/types/transaction'
+import { REPORTING_CURRENCY } from '@/lib/types/wallet'
+import { fxService } from '@/lib/services/fx'
 import { startOfMonth, endOfMonth } from 'date-fns'
+
+interface CategoryRow {
+  category_id: string
+  amount: number
+  type: TransactionType
+}
+
+// A month's visible transactions for the by-category views. One wallet's rows
+// stay in its own currency. Across wallets (no walletId, or 'all') each row is
+// converted to REPORTING_CURRENCY at today's rate so the sums don't mix
+// currencies; a currency with no stored rate is left out.
+async function monthCategoryRows (
+  walletId: string | undefined,
+  month: Date,
+  type?: 'expense' | 'income'
+): Promise<CategoryRow[]> {
+  const {
+    data: { user }
+  } = await supabase.auth.getUser()
+  if (!user) throw new Error('User not authenticated')
+
+  const allWallets = !walletId || walletId === 'all'
+
+  let query = supabase
+    .from('transactions')
+    .select('category_id, amount, type, wallet:wallets!inner(currency)')
+    .eq('user_id', user.id)
+    .eq('is_deleted', false)
+    .eq('is_hidden', false)
+    .gte('date', startOfMonth(month).toISOString())
+    .lte('date', endOfMonth(month).toISOString())
+
+  if (type) query = query.eq('type', type)
+  if (!allWallets) query = query.eq('wallet_id', walletId)
+
+  const { data, error } = await query
+  if (error) throw error
+
+  const rows = (data || []).map(row => ({
+    category_id: row.category_id || 'uncategorized',
+    amount: Number(row.amount),
+    type: row.type as TransactionType,
+    currency: (row.wallet as unknown as { currency: string }).currency
+  }))
+  if (!allWallets) return rows
+
+  const rates = await fxService.ratesTo(
+    new Date(),
+    rows.map(row => row.currency),
+    REPORTING_CURRENCY
+  )
+  return rows.flatMap(row => {
+    const rate = rates.get(row.currency)
+    return rate == null ? [] : [{ ...row, amount: row.amount * rate }]
+  })
+}
+
+function sumByCategory (rows: CategoryRow[]) {
+  const totals: Record<string, number> = {}
+  for (const row of rows) {
+    totals[row.category_id] = (totals[row.category_id] || 0) + row.amount
+  }
+  return Object.entries(totals).map(([category_id, amount]) => ({
+    category_id,
+    amount
+  }))
+}
+
+// Expenses minus income per category, keeping only categories that net out
+// as spending
+function netByCategory (rows: CategoryRow[]) {
+  return sumByCategory(
+    rows
+      .filter(row => row.type === 'expense' || row.type === 'income')
+      .map(row => ({
+        ...row,
+        amount: row.type === 'income' ? -row.amount : row.amount
+      }))
+  ).filter(item => item.amount > 0)
+}
 
 export const transactionService = {
   // Create a new transaction
@@ -405,89 +487,15 @@ export const transactionService = {
   async getCurrentMonthExpensesByCategory (
     walletId?: string
   ): Promise<{ category_id: string; amount: number }[]> {
-    const {
-      data: { user }
-    } = await supabase.auth.getUser()
-    if (!user) throw new Error('User not authenticated')
-
-    // Get first and last day of current month using date-fns
-    const now = new Date()
-    const firstDayOfMonth = startOfMonth(now)
-    const lastDayOfMonth = endOfMonth(now)
-
-    let query = supabase
-      .from('transactions')
-      .select('category_id, amount')
-      .eq('user_id', user.id)
-      .eq('type', 'expense')
-      .eq('is_deleted', false)
-      .eq('is_hidden', false)
-      .gte('date', firstDayOfMonth.toISOString())
-      .lte('date', lastDayOfMonth.toISOString())
-
-    // Add wallet filter if specified
-    if (walletId && walletId !== 'all') {
-      query = query.eq('wallet_id', walletId)
-    }
-
-    const { data, error } = await query
-
-    if (error) throw error
-
-    // Group by category_id and sum amounts
-    const categoryTotals = (data || []).reduce((acc, transaction) => {
-      const categoryId = transaction.category_id || 'uncategorized'
-      acc[categoryId] = (acc[categoryId] || 0) + transaction.amount
-      return acc
-    }, {} as Record<string, number>)
-
-    return Object.entries(categoryTotals).map(([category_id, amount]) => ({
-      category_id,
-      amount
-    }))
+    return sumByCategory(
+      await monthCategoryRows(walletId, new Date(), 'expense')
+    )
   },
 
   async getCurrentMonthIncomeByCategory (walletId?: string) {
-    const {
-      data: { user }
-    } = await supabase.auth.getUser()
-    if (!user) throw new Error('User not authenticated')
-
-    // Get first and last day of current month using date-fns
-    const now = new Date()
-    const firstDayOfMonth = startOfMonth(now)
-    const lastDayOfMonth = endOfMonth(now)
-
-    let query = supabase
-      .from('transactions')
-      .select('category_id, amount')
-      .eq('user_id', user.id)
-      .eq('type', 'income')
-      .eq('is_deleted', false)
-      .eq('is_hidden', false)
-      .gte('date', firstDayOfMonth.toISOString())
-      .lte('date', lastDayOfMonth.toISOString())
-
-    // Add wallet filter if specified
-    if (walletId && walletId !== 'all') {
-      query = query.eq('wallet_id', walletId)
-    }
-
-    const { data, error } = await query
-
-    if (error) throw error
-
-    // Group by category_id and sum amounts
-    const categoryTotals = (data || []).reduce((acc, transaction) => {
-      const categoryId = transaction.category_id || 'uncategorized'
-      acc[categoryId] = (acc[categoryId] || 0) + transaction.amount
-      return acc
-    }, {} as Record<string, number>)
-
-    return Object.entries(categoryTotals).map(([category_id, amount]) => ({
-      category_id,
-      amount
-    }))
+    return sumByCategory(
+      await monthCategoryRows(walletId, new Date(), 'income')
+    )
   },
 
   async getMonthlyIncomeByCategory (
@@ -495,46 +503,9 @@ export const transactionService = {
     year: number,
     month: number
   ): Promise<{ category_id: string; amount: number }[]> {
-    const {
-      data: { user }
-    } = await supabase.auth.getUser()
-    if (!user) throw new Error('User not authenticated')
-
-    // Get first and last day of specified month using date-fns
-    const targetDate = new Date(year, month, 1)
-    const firstDayOfMonth = startOfMonth(targetDate)
-    const lastDayOfMonth = endOfMonth(targetDate)
-
-    let query = supabase
-      .from('transactions')
-      .select('category_id, amount')
-      .eq('user_id', user.id)
-      .eq('type', 'income')
-      .eq('is_deleted', false)
-      .eq('is_hidden', false)
-      .gte('date', firstDayOfMonth.toISOString())
-      .lte('date', lastDayOfMonth.toISOString())
-
-    // Add wallet filter if specified
-    if (walletId && walletId !== 'all') {
-      query = query.eq('wallet_id', walletId)
-    }
-
-    const { data, error } = await query
-
-    if (error) throw error
-
-    // Group by category_id and sum amounts
-    const categoryTotals = (data || []).reduce((acc, transaction) => {
-      const categoryId = transaction.category_id || 'uncategorized'
-      acc[categoryId] = (acc[categoryId] || 0) + transaction.amount
-      return acc
-    }, {} as Record<string, number>)
-
-    return Object.entries(categoryTotals).map(([category_id, amount]) => ({
-      category_id,
-      amount
-    }))
+    return sumByCategory(
+      await monthCategoryRows(walletId, new Date(year, month, 1), 'income')
+    )
   },
 
   async getRecentTransactions (
@@ -581,102 +552,15 @@ export const transactionService = {
     year: number,
     month: number
   ): Promise<{ category_id: string; amount: number }[]> {
-    const {
-      data: { user }
-    } = await supabase.auth.getUser()
-    if (!user) throw new Error('User not authenticated')
-
-    // Get first and last day of specified month using date-fns
-    const targetDate = new Date(year, month, 1)
-    const firstDayOfMonth = startOfMonth(targetDate)
-    const lastDayOfMonth = endOfMonth(targetDate)
-
-    let query = supabase
-      .from('transactions')
-      .select('category_id, amount')
-      .eq('user_id', user.id)
-      .eq('type', 'expense')
-      .eq('is_deleted', false)
-      .eq('is_hidden', false)
-      .gte('date', firstDayOfMonth.toISOString())
-      .lte('date', lastDayOfMonth.toISOString())
-
-    // Add wallet filter if specified
-    if (walletId && walletId !== 'all') {
-      query = query.eq('wallet_id', walletId)
-    }
-
-    const { data, error } = await query
-
-    if (error) throw error
-
-    // Group by category_id and sum amounts
-    const categoryTotals = (data || []).reduce((acc, transaction) => {
-      const categoryId = transaction.category_id || 'uncategorized'
-      acc[categoryId] = (acc[categoryId] || 0) + transaction.amount
-      return acc
-    }, {} as Record<string, number>)
-
-    return Object.entries(categoryTotals).map(([category_id, amount]) => ({
-      category_id,
-      amount
-    }))
+    return sumByCategory(
+      await monthCategoryRows(walletId, new Date(year, month, 1), 'expense')
+    )
   },
 
   async getCurrentMonthNetByCategory (
     walletId?: string
   ): Promise<{ category_id: string; amount: number }[]> {
-    const {
-      data: { user }
-    } = await supabase.auth.getUser()
-    if (!user) throw new Error('User not authenticated')
-
-    // Get first and last day of current month using date-fns
-    const now = new Date()
-    const firstDayOfMonth = startOfMonth(now)
-    const lastDayOfMonth = endOfMonth(now)
-
-    let query = supabase
-      .from('transactions')
-      .select('category_id, amount, type')
-      .eq('user_id', user.id)
-      .eq('is_deleted', false)
-      .eq('is_hidden', false)
-      .gte('date', firstDayOfMonth.toISOString())
-      .lte('date', lastDayOfMonth.toISOString())
-
-    // Add wallet filter if specified
-    if (walletId && walletId !== 'all') {
-      query = query.eq('wallet_id', walletId)
-    }
-
-    const { data, error } = await query
-
-    if (error) throw error
-
-    // Group by category_id and calculate net (expenses - income)
-    const categoryTotals = (data || []).reduce((acc, transaction) => {
-      const categoryId = transaction.category_id || 'uncategorized'
-      if (!acc[categoryId]) {
-        acc[categoryId] = { expenses: 0, income: 0 }
-      }
-
-      if (transaction.type === 'expense') {
-        acc[categoryId].expenses += transaction.amount
-      } else if (transaction.type === 'income') {
-        acc[categoryId].income += transaction.amount
-      }
-
-      return acc
-    }, {} as Record<string, { expenses: number; income: number }>)
-
-    // Calculate net amount (expenses - income) and only include categories with positive net
-    return Object.entries(categoryTotals)
-      .map(([category_id, totals]) => ({
-        category_id,
-        amount: totals.expenses - totals.income
-      }))
-      .filter(item => item.amount > 0) // Only show categories with net positive spending
+    return netByCategory(await monthCategoryRows(walletId, new Date()))
   },
 
   async getMonthlyNetByCategory (
@@ -684,57 +568,9 @@ export const transactionService = {
     year: number,
     month: number
   ): Promise<{ category_id: string; amount: number }[]> {
-    const {
-      data: { user }
-    } = await supabase.auth.getUser()
-    if (!user) throw new Error('User not authenticated')
-
-    // Get first and last day of specified month using date-fns
-    const targetDate = new Date(year, month, 1)
-    const firstDayOfMonth = startOfMonth(targetDate)
-    const lastDayOfMonth = endOfMonth(targetDate)
-
-    let query = supabase
-      .from('transactions')
-      .select('category_id, amount, type')
-      .eq('user_id', user.id)
-      .eq('is_deleted', false)
-      .eq('is_hidden', false)
-      .gte('date', firstDayOfMonth.toISOString())
-      .lte('date', lastDayOfMonth.toISOString())
-
-    // Add wallet filter if specified
-    if (walletId && walletId !== 'all') {
-      query = query.eq('wallet_id', walletId)
-    }
-
-    const { data, error } = await query
-
-    if (error) throw error
-
-    // Group by category_id and calculate net (expenses - income)
-    const categoryTotals = (data || []).reduce((acc, transaction) => {
-      const categoryId = transaction.category_id || 'uncategorized'
-      if (!acc[categoryId]) {
-        acc[categoryId] = { expenses: 0, income: 0 }
-      }
-
-      if (transaction.type === 'expense') {
-        acc[categoryId].expenses += transaction.amount
-      } else if (transaction.type === 'income') {
-        acc[categoryId].income += transaction.amount
-      }
-
-      return acc
-    }, {} as Record<string, { expenses: number; income: number }>)
-
-    // Calculate net amount (expenses - income) and only include categories with positive net
-    return Object.entries(categoryTotals)
-      .map(([category_id, totals]) => ({
-        category_id,
-        amount: totals.expenses - totals.income
-      }))
-      .filter(item => item.amount > 0) // Only show categories with net positive spending
+    return netByCategory(
+      await monthCategoryRows(walletId, new Date(year, month, 1))
+    )
   },
 
   // Efficiently get available months with expense transactions for a wallet

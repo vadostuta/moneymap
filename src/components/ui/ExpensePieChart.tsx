@@ -25,7 +25,7 @@ import { getTranslatedCategoryName } from '@/lib/categories-translations-mapper'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useWallet } from '@/contexts/wallet-context'
 import { usePrivacy } from '@/contexts/privacy-context'
-import { Wallet } from '@/lib/types/wallet'
+import { REPORTING_CURRENCY, Wallet } from '@/lib/types/wallet'
 import { OTHER_COLOR, assignSeriesColors } from '@/lib/chart-colors'
 
 // The 7 biggest categories get their own colour; the rest share one slice
@@ -59,7 +59,8 @@ export function ExpensePieChart ({
   const selectedWalletId = currentWallet?.id || ''
 
   // Get the current wallet's currency
-  const currency = currentWallet?.currency || 'UAH' // Fallback to UAH if no wallet selected
+  // No wallet means all wallets, which the queries convert
+  const currency = currentWallet?.currency || REPORTING_CURRENCY
 
   // Determine which month to use
   const targetMonth = month || new Date()

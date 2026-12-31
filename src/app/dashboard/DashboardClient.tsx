@@ -76,7 +76,7 @@ function DailySpendCard () {
           <h3 className='font-medium'>{t('home.dashboard.dailyTitle')}</h3>
           <p className='text-xs text-muted-foreground'>
             {planned !== null
-              ? t('home.dashboard.dailyHint')
+              ? t('home.dashboard.dailyHint', { currency })
               : t('home.dashboard.dailyNoPlan')}
           </p>
         </div>

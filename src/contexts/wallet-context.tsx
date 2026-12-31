@@ -3,13 +3,14 @@
 import { createContext, JSX, useContext, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { walletService } from '@/lib/services/wallet'
-import { Wallet, WalletType } from '@/lib/types/wallet'
+import { REPORTING_CURRENCY, Wallet, WalletType } from '@/lib/types/wallet'
 
 // Special wallet object to represent "All wallets"
 export const ALL_WALLETS: Wallet = {
   id: 'all',
   name: 'All wallets',
-  currency: 'UAH', // Default currency for display
+  // Cross-wallet totals are converted into this (see transactionService)
+  currency: REPORTING_CURRENCY,
   is_primary: false,
   is_deleted: false,
   created_at: '',

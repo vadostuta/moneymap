@@ -5,7 +5,7 @@ import { getLayoutById } from '@/lib/layout-registry'
 import { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useWallet } from '@/contexts/wallet-context'
-import { Wallet } from '@/lib/types/wallet'
+import { REPORTING_CURRENCY, Wallet } from '@/lib/types/wallet'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/contexts/auth-context'
 import { transactionService } from '@/lib/services/transaction'
@@ -81,7 +81,7 @@ function renderComponent (
         <MonthSummaryWidget
           key={block.id}
           walletId={selectedWallet?.id}
-          currency={selectedWallet?.currency || 'UAH'}
+          currency={selectedWallet?.currency || REPORTING_CURRENCY}
           month={selectedMonth ?? new Date()}
         />
       )
@@ -187,7 +187,7 @@ function MonthlyExpenseBarChartWrapper ({
   return (
     <MonthlyExpenseBarChart
       data={realData}
-      currency={selectedWallet?.currency || 'UAH'}
+      currency={selectedWallet?.currency || REPORTING_CURRENCY}
       selectedCategory={selectedCategory}
       onCategorySelect={onCategorySelect || (() => {})}
     />
