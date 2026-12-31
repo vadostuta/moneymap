@@ -17,8 +17,8 @@ import { wealthService } from '@/lib/services/wealth'
 import { transactionService } from '@/lib/services/transaction'
 import { fxService } from '@/lib/services/fx'
 import { usePrivacy } from '@/contexts/privacy-context'
-import { CurrencyType } from '@/lib/types/wallet'
-import { DEFAULT_PLAN_CURRENCY, MonthlyPlan } from '@/lib/types/plan'
+import { CurrencyType, REPORTING_CURRENCY } from '@/lib/types/wallet'
+import { MonthlyPlan } from '@/lib/types/plan'
 import { WealthSnapshotSummary } from '@/lib/types/wealth'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -43,12 +43,11 @@ const percent = new Intl.NumberFormat('en-US', {
 async function spentThisMonth (currency: CurrencyType) {
   const expenses = await transactionService.getCurrentMonthExpenses()
   const today = new Date()
-
-  const rates = new Map<string, number | null>()
-  for (const from of new Set(expenses.map(expense => expense.currency))) {
-    const rate = await fxService.getRate(today, from as CurrencyType, currency)
-    rates.set(from, rate?.rate ?? null)
-  }
+  const rates = await fxService.ratesTo(
+    today,
+    expenses.map(expense => expense.currency),
+    currency
+  )
 
   let total = 0
   const byDay: number[] = Array(getDaysInMonth(today)).fill(0)
@@ -63,7 +62,8 @@ async function spentThisMonth (currency: CurrencyType) {
   return { total, missing, byDay }
 }
 
-// This month's plan, the currency spending is shown in, and what was spent
+// This month's plan and what was spent, both in REPORTING_CURRENCY at today's
+// rate whatever currency the plan and the wallets are in
 export function useMonthSpending () {
   const { data: plans = [], isLoading: plansLoading } = useQuery({
     queryKey: ['plans'],
@@ -72,31 +72,45 @@ export function useMonthSpending () {
 
   const month = currentMonth()
   const plan = plans.find(item => item.month === month) ?? null
-  // Without a plan this month, spending is still shown in the latest plan's
-  // currency so it reads the same way once one exists
-  const currency = plan?.currency ?? plans[0]?.currency ?? DEFAULT_PLAN_CURRENCY
-  const planned = plan
+  const currency = REPORTING_CURRENCY
+  const planSpend = plan
     ? planTotals(plan.incomes ?? [], plan.lines ?? []).spend
     : 0
 
   const { data: spent, isLoading: spentLoading } = useQuery({
     queryKey: ['home', 'spent', month, currency],
-    queryFn: () => spentThisMonth(currency),
-    enabled: !plansLoading
+    queryFn: () => spentThisMonth(currency)
   })
+
+  const planCurrency = plan?.currency ?? currency
+  const { data: planRate, isLoading: rateLoading } = useQuery({
+    queryKey: ['home', 'plan-rate', month, planCurrency, currency],
+    queryFn: () => fxService.getRate(new Date(), planCurrency, currency),
+    enabled: planSpend > 0
+  })
+
+  const planned = planSpend > 0 && planRate ? planSpend * planRate.rate : 0
+  // A plan whose currency has no rate can't be compared, so say so
+  const planMissing = planSpend > 0 && !rateLoading && !planRate
+  const missing = spent
+    ? planMissing && !spent.missing.includes(planCurrency)
+      ? [...spent.missing, planCurrency]
+      : spent.missing
+    : []
 
   return {
     plan,
     // Planned spending, or null when there is no plan with spend lines
     planned: planned > 0 ? planned : null,
     currency,
-    spent,
-    isLoading: plansLoading || spentLoading
+    spent: spent && { ...spent, missing },
+    isLoading:
+      plansLoading || spentLoading || (planSpend > 0 && rateLoading)
   }
 }
 
 export function HomeCards () {
-  const { plan, currency, spent, isLoading } = useMonthSpending()
+  const { plan, planned, currency, spent, isLoading } = useMonthSpending()
   const { data: snapshots = [], isLoading: snapshotsLoading } = useQuery({
     queryKey: ['wealth-snapshots'],
     queryFn: wealthService.getAll
@@ -116,6 +130,7 @@ export function HomeCards () {
     <div className='grid gap-3 md:grid-cols-3'>
       <SpentCard
         plan={plan}
+        planned={planned}
         currency={currency}
         spent={spent?.total ?? 0}
         missing={spent?.missing ?? []}
@@ -180,12 +195,15 @@ const BIG = 'text-2xl sm:text-3xl font-bold tabular-nums tracking-tight break-wo
 
 function SpentCard ({
   plan,
+  planned,
   currency,
   spent,
   missing,
   loading
 }: {
   plan: MonthlyPlan | null
+  // Planned spending in `currency`, null without spend lines
+  planned: number | null
   currency: CurrencyType
   spent: number
   missing: string[]
@@ -205,11 +223,7 @@ function SpentCard ({
     )
   }
 
-  const planned = plan
-    ? planTotals(plan.incomes ?? [], plan.lines ?? []).spend
-    : 0
-
-  if (!plan || planned <= 0) {
+  if (!plan || planned === null) {
     return (
       <StatCard title={title} href={href}>
         <p className={BIG}>{money(spent)}</p>
@@ -290,7 +304,7 @@ function SpentCard ({
       </p>
 
       <p className='text-xs text-muted-foreground'>
-        {t('home.spent.source')}
+        {t('home.spent.source', { currency })}
         {missing.length > 0 &&
           ' ' + t('home.spent.missing', { currencies: missing.join(', ') })}
       </p>

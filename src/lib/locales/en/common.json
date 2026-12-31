@@ -991,7 +991,7 @@
       "ahead": "{{amount}} ahead of pace",
       "behind": "{{amount}} under pace",
       "over": "{{amount}} over the plan",
-      "source": "Spent comes from this month's expense transactions, at today's rates.",
+      "source": "Spent comes from this month's expense transactions. Spent and plan are in {{currency}} at today's rates.",
       "missing": "No rate for {{currencies}}, so left out.",
       "noPlan": "Spent so far this month. Plan the month to compare it.",
       "planAction": "Plan this month"
@@ -1021,7 +1021,7 @@
       "title": "Dashboard",
       "spendingTitle": "This month's spending",
       "dailyTitle": "Spending day by day",
-      "dailyHint": "All wallets, in the plan currency. Above the dashed line means ahead of plan.",
+      "dailyHint": "All wallets, in {{currency}} at today's rates. Above the dashed line means ahead of plan.",
       "dailyNoPlan": "All wallets, in the plan currency. Plan the month to see the pace line.",
       "spent": "Spent",
       "pace": "Even pace",

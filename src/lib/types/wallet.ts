@@ -2,6 +2,10 @@ export type WalletType = 'cash' | 'bank' | 'crypto' | 'savings' | 'investment'
 export type Currency = 'USD' | 'EUR' | 'GBP' | 'JPY' | 'PLN'
 export type CurrencyType = 'USD' | 'EUR' | 'UAH' | 'GBP' | 'PLN'
 
+// Anything that adds up money across wallets is converted into this, at
+// today's rate, so totals never mix currencies
+export const REPORTING_CURRENCY: CurrencyType = 'EUR'
+
 export interface Wallet {
   id: string
   user_id: string
